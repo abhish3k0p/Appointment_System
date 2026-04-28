@@ -38,23 +38,34 @@ doctorRoutes.get("/", async (req, res, next) => {
 // GET doctor profile (auto-create if missing)
 doctorRoutes.get("/profile", authRequired, async (req, res) => {
   try {
-    let profile = await DoctorProfile.findOne({ userId: req.user.id });
+    //let profile = await DoctorProfile.findOne({ userId: req.user.id });
+    let profile = await DoctorProfile.findOne({ userId: req.user.id.toString() });
+
+    // if (!profile) {
+    //   profile = await DoctorProfile.create({
+    //     userId: req.user.id || "",
+    //     name: req.user.name, // default from user
+    //     email: req.user.email, // from user model
+    //     image: "",
+    //     speciality: "",
+    //     degree: "",
+    //     experience: "",
+    //     about: "",
+    //     fees: 0,
+    //     available: true,
+    //     address: {
+    //       line1: "",
+    //     },
+    //   });
+    // }
 
     if (!profile) {
+      console.log("Creating new profile for:", req.user.id);
+
       profile = await DoctorProfile.create({
-        userId: req.user.id || "",
-        name: req.user.name, // default from user
-        email: req.user.email, // from user model
-        image: "",
-        speciality: "",
-        degree: "",
-        experience: "",
-        about: "",
-        fees: 0,
-        available: true,
-        address: {
-          line1: "",
-        },
+        userId: req.user.id,
+        name: req.user.name,
+        email: req.user.email,
       });
     }
 
@@ -62,6 +73,29 @@ doctorRoutes.get("/profile", authRequired, async (req, res) => {
   } catch (err) {
     console.error("Fetch doctor profile error:", err);
     res.status(500).json({ message: "Failed to fetch profile" });
+  }
+});
+
+doctorRoutes.patch("/profile", authRequired, async (req, res) => {
+  try {
+    const updates = req.body;
+
+    const updatedDoctor = await DoctorProfile.findOneAndUpdate(
+      { userId: req.user.id },
+      // updates,
+      { $set: updates },
+      { new: true }
+    );
+
+    if (!updatedDoctor) {
+      return res.status(404).json({ message: "Doctor not found" });
+    }
+
+    res.json(updatedDoctor);
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: err.message });
   }
 });
 
@@ -85,11 +119,28 @@ doctorRoutes.get("/appointments/today", authRequired, requireRole("doctor"), asy
   res.json(appointments);
 });
 // GET /doctor/patients
+// doctorRoutes.get("/patients", authRequired, requireRole("doctor"), async (req, res) => {
+//   const appointments = await Appointment.find({ doctorId: req.user.id }).populate("patientId", "name email phone");
+//   const uniquePatients = [
+//     ...new Map(appointments.map(appt => [appt.patientId._id.toString(), appt.patientId])).values(),
+//   ];
+//   res.json(uniquePatients);
+// });
+
+
+
 doctorRoutes.get("/patients", authRequired, requireRole("doctor"), async (req, res) => {
-  const appointments = await Appointment.find({ doctorId: req.user.id }).populate("patientId", "name email phone");
+  const appointments = await Appointment.find({ doctorId: req.user.id })
+    .populate("patientId", "name email phone");
+
   const uniquePatients = [
-    ...new Map(appointments.map(appt => [appt.patientId._id.toString(), appt.patientId])).values(),
+    ...new Map(
+      appointments
+        .filter(appt => appt.patientId) // Prevent null values
+        .map(appt => [appt.patientId._id.toString(), appt.patientId])
+    ).values(),
   ];
+
   res.json(uniquePatients);
 });
 
@@ -409,10 +460,13 @@ doctorRoutes.post(
 
 // GET /doctor/availability - doctor views their own slots
 doctorRoutes.get('/availability', authRequired, requireRole('doctor'), async (req, res, next) => {
+  console.log("DoctorId:", req.params.id);
+  console.log("Date:", req.query.date);
   try {
     const availability = await Availability.find({ doctorId: req.user.id })
       .sort({ date: 1 });
     res.json(availability);
+    console.log("Result:", availability);
   } catch (err) {
     next(err);
   }
@@ -452,36 +506,84 @@ doctorRoutes.patch('/availability/:id', authRequired, requireRole('doctor'), asy
 // GET /doctor/:id/availability - patient views available slots of doctor
 doctorRoutes.get('/:id/availability', async (req, res, next) => {
   try {
-    const { date } = req.query;
+    // const { date } = req.query;
 
     // 1. Find doctor profile and get userId
     const profile = await DoctorProfile.findById(req.params.id).select('userId');
+    console.log("PROFILE:", profile);        // ✅ HERE
+    console.log("PARAM ID:", req.params.id);
     if (!profile) return res.status(404).json({ message: 'Doctor not found' });
 
     // 2. Build query for Availability
     const query = { doctorId: profile.userId };
-    if (date) {
-      const start = new Date(date);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(date);
-      end.setHours(23, 59, 59, 999);
-      query.date = { $gte: start, $lte: end };
-    }
+    console.log("QUERY:", query); //HERE
+    // if (date) {
+    //   const start = new Date(date);
+    //   start.setHours(0, 0, 0, 0);
+    //   const end = new Date(date);
+    //   end.setHours(23, 59, 59, 999);
+    //   query.date = { $gte: start, $lte: end };
+    // }
 
     // 3. Fetch availability
-    const availability = await Availability.findOne(query).select('slots').lean();
-    const slots = availability?.slots?.filter(slot => !slot.booked).map(slot => ({
+    // const availability = await Availability.findOne(query).select('slots').lean();
+    // const now = new Date();
+    // const slots = availability?.slots?.filter(slot => !slot.booked && slot.start > now)
+    // .map(slot => ({
+    //   startTime: slot.start.toISOString(),
+    //   endTime: slot.end.toISOString(),
+    // })) || [];
+
+    // // 4. Return in frontend-friendly format
+    // res.json({ slots });
+
+    const availability = await Availability.find(query)
+  .select('date slots')
+  .sort({ date: 1 })
+  .lean();
+  console.log("AVAILABILITY:", availability);//HERE
+
+const now = new Date();
+
+const result = availability.map(day => {
+  const filteredSlots = day.slots
+    .filter(slot => {
+      if (slot.booked) return false;
+
+      const slotDate = new Date(slot.start);
+
+      // If today → only future time slots
+      const isToday =
+  slotDate.toISOString().split('T')[0] === now.toISOString().split('T')[0];
+      const clinicEndHour = 17;
+if (isToday) {
+  if (now.getHours() >= clinicEndHour) {
+    return false; // ❌ block today completely
+  }
+
+  return slotDate > now;
+}
+
+      // Future days → allow all
+      return true;
+    })
+    .map(slot => ({
       startTime: slot.start.toISOString(),
       endTime: slot.end.toISOString(),
-    })) || [];
+    }));
 
-    // 4. Return in frontend-friendly format
-    res.json({ slots });
+  return {
+    date: day.date,
+    slots: filteredSlots
+  };
+});
+
+res.json(result);
+
   } catch (err) {
     next(err);
   }
 });
-
 
 
 // DELETE /doctor/availability/:slotId - remove a slot (only if not booked)

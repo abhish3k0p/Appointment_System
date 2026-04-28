@@ -28,6 +28,11 @@ interface Slot {
   endTime: string;
 }
 
+interface AvailabilityDay {
+  date: string;
+  slots: Slot[];
+}
+
 type Step = "choose" | "slot" | "payment";
 
 export default function BookAppointmentPage() {
@@ -46,15 +51,99 @@ export default function BookAppointmentPage() {
 
   const [loadingDoctors, setLoadingDoctors] = useState(false);
 
-  // ✅ Fetch hospitals on load
+  const [aiSpeciality, setAiSpeciality] = useState<string | null>(null);
+
+  const [isAIFlow, setIsAIFlow] = useState(false);
+
+  const [availability, setAvailability] = useState<AvailabilityDay[]>([]);
+  const [selectedDateIndex, setSelectedDateIndex] = useState(0);
+
+  
+
   useEffect(() => {
     api
       .get("/patient/hospitals")
-      .then((res) => setHospitals(res.data))
+      .then((res) => {
+        setHospitals(res.data || []);
+      })
       .catch(() => toast.error("Failed to load hospitals"));
   }, []);
 
+  // useEffect(() => {
+  //   const storedSpeciality = localStorage.getItem("ai_speciality");
 
+  //   if (storedSpeciality && hospitals.length > 0) {
+  //     const firstHospital = hospitals[0]._id;
+
+  //     setIsAIFlow(true);
+
+  //     setSelectedHospital(firstHospital); // step 1
+  //     setTimeout(() => {
+  //     setSelectedSpeciality(storedSpeciality);
+  //     setIsAIFlow(false);
+  //   }, 200);
+
+  //     localStorage.removeItem("ai_speciality");
+  //   }
+  // }, [hospitals]);
+
+  // useEffect(() => {
+  //   if (selectedHospital && aiSpeciality) {
+  //     setSelectedSpeciality(aiSpeciality);
+  //     setAiSpeciality(null); // cleanup
+  //   }
+  // }, [selectedHospital, aiSpeciality]);
+
+  useEffect(() => {
+  const stored = localStorage.getItem("ai_speciality");
+
+  if (stored) {
+    setAiSpeciality(stored);
+    localStorage.removeItem("ai_speciality");
+  }
+}, []);
+
+// useEffect(() => {
+//   if (aiSpeciality && hospitals.length > 0) {
+//     setIsAIFlow(true);
+
+//     const firstHospital = hospitals[0]._id;
+//     setSelectedHospital(firstHospital);
+//   }
+// }, [aiSpeciality, hospitals]);
+
+useEffect(() => {
+  if (aiSpeciality && hospitals.length > 0) {
+    setIsAIFlow(true);
+    setSelectedHospital(hospitals[0]._id);
+  }
+}, [aiSpeciality, hospitals]);
+
+// useEffect(() => {
+//   if (
+//     selectedHospital &&
+//     aiSpeciality &&
+//     specialities.length > 0   // ✅ IMPORTANT FIX
+//   ) {
+//     setSelectedSpeciality(aiSpeciality);
+//     setAiSpeciality(null);
+//     setIsAIFlow(false);
+//   }
+// }, [selectedHospital, aiSpeciality, specialities]);
+
+useEffect(() => {
+  if (isAIFlow && aiSpeciality && specialities.length > 0) {
+    setSelectedSpeciality(aiSpeciality);
+    setAiSpeciality(null);
+    setIsAIFlow(false);
+  }
+}, [specialities]);
+
+  // useEffect(() => {
+  //   if (isAIFlow && selectedSpeciality) {
+  //     setIsAIFlow(false); // reset after applying
+  //   }
+  // }, [selectedSpeciality]);
 
   // ✅ Reset speciality + doctors when hospital changes
   useEffect(() => {
@@ -62,13 +151,17 @@ export default function BookAppointmentPage() {
       // Use already fetched hospitals data to get departments
       const hospital = hospitals.find((h) => h._id === selectedHospital);
       setSpecialities(hospital?.departments.map(d => d.name) || []);
-      setSelectedSpeciality("");
+      if (!isAIFlow) {
+        setSelectedSpeciality("");
+      }
       setDoctors([]);
       setSelectedDoctor(null);
       setSlots([]);
-      setStep("choose");
+      if (!isAIFlow) {
+        setStep("choose");
+      }
     }
-  }, [selectedHospital, hospitals]);
+  }, [selectedHospital, hospitals, isAIFlow]);
 
   // ✅ Fetch doctors when speciality selected
   useEffect(() => {
@@ -97,10 +190,22 @@ export default function BookAppointmentPage() {
     if (selectedDoctor?._id) {
       const today = new Date().toISOString().split("T")[0];
       api
-        .get(`/doctor/${selectedDoctor._id}/availability?date=${today}`)
+        //.get(`/doctor/${selectedDoctor._id}/availability?date=${today}`)
+        .get(`/doctor/${selectedDoctor._id}/availability`)
         .then((res) => {
-          const av = Array.isArray(res.data) ? res.data[0] : res.data;
-          setSlots(av?.slots || []);
+          const days = Array.isArray(res.data) ? res.data : [];
+
+          // filter only days with slots
+          const validDays = days.filter(day => day.slots && day.slots.length > 0);
+
+          setAvailability(validDays);
+
+          if (validDays.length > 0) {
+            setSelectedDateIndex(0);
+            setSlots(validDays[0].slots);
+          } else {
+            setSlots([]);
+          }
         })
         .catch(() => toast.error("Failed to load slots"));
 
@@ -110,39 +215,39 @@ export default function BookAppointmentPage() {
   }, [selectedDoctor]);
 
   const handleBook = async () => {
-  if (!selectedDoctor || !selectedSlot) {
-    toast.error("Please select a doctor and a slot");
-    return;
-  }
-
-  try {
-    // 1. Create appointment
-    const { data: appointment } = await api.post("/appointments/book", {
-      profileId: selectedDoctor._id,
-      startTime: new Date(selectedSlot.startTime).toISOString(),
-      endTime: new Date(selectedSlot.endTime).toISOString(),
-      reason: reason.trim(),
-    });
-
-    // Store appointment ID for success page
-    localStorage.setItem('pendingAppointmentId', appointment._id);
-
-    // 2. Create Stripe Checkout session (no amount here!)
-    const { data } = await api.post("/payments/create-checkout-session", {
-      appointmentId: appointment._id,
-    });
-
-    // 3. Redirect to Stripe
-    window.location.href = data.url;
-      } catch (err) {
-    let message = "Booking failed";
-    if (err instanceof AxiosError && err.response?.data?.message) {
-      message = err.response.data.message;
+    if (!selectedDoctor || !selectedSlot) {
+      toast.error("Please select a doctor and a slot");
+      return;
     }
-    toast.error(message);
-    localStorage.removeItem('pendingAppointmentId');
-  }
-};
+
+    try {
+      // 1. Create appointment
+      const { data: appointment } = await api.post("/appointments/book", {
+        profileId: selectedDoctor._id,
+        startTime: new Date(selectedSlot.startTime).toISOString(),
+        endTime: new Date(selectedSlot.endTime).toISOString(),
+        reason: reason.trim(),
+      });
+
+      // Store appointment ID for success page
+      localStorage.setItem('pendingAppointmentId', appointment._id);
+
+      // 2. Create Stripe Checkout session (no amount here!)
+      const { data } = await api.post("/payments/create-checkout-session", {
+        appointmentId: appointment._id,
+      });
+
+      // 3. Redirect to Stripe
+      window.location.href = data.url;
+    } catch (err) {
+      let message = "Booking failed";
+      if (err instanceof AxiosError && err.response?.data?.message) {
+        message = err.response.data.message;
+      }
+      toast.error(message);
+      localStorage.removeItem('pendingAppointmentId');
+    }
+  };
 
   return (
     <div className="max-w-6xl mx-auto p-6 space-y-10">
@@ -169,7 +274,7 @@ export default function BookAppointmentPage() {
           </div>
 
           {/* Speciality */}
-          {specialities.length > 0 && (
+          {selectedHospital && specialities.length > 0 && (
             <div>
               <label className="block mb-2 font-medium">Speciality</label>
               <select
@@ -241,6 +346,25 @@ export default function BookAppointmentPage() {
           <h2 className="text-xl font-semibold mb-4">
             Available Slots for {selectedDoctor.name}
           </h2>
+          {availability.length > 0 && (
+            <div className="flex gap-2 mb-4 flex-wrap">
+              {availability.map((day, index) => (
+                <button
+                  key={index}
+                  onClick={() => {
+                    setSelectedDateIndex(index);
+                    setSlots(day.slots);
+                  }}
+                  className={`px-3 py-1 rounded border ${selectedDateIndex === index
+                      ? "bg-blue-600 text-white"
+                      : "bg-gray-100"
+                    }`}
+                >
+                  {new Date(day.date).toDateString()}
+                </button>
+              ))}
+            </div>
+          )}
           {slots.length === 0 ? (
             <p>No slots available</p>
           ) : (
@@ -250,8 +374,8 @@ export default function BookAppointmentPage() {
                   key={idx}
                   onClick={() => setSelectedSlot(slot)}
                   className={`p-2 border rounded ${selectedSlot?.startTime === slot.startTime
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-100"
+                    ? "bg-blue-600 text-white"
+                    : "bg-gray-100"
                     }`}
                 >
                   {new Date(slot.startTime).toLocaleTimeString([], {

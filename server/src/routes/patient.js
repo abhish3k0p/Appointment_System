@@ -10,6 +10,7 @@ import Hospital from "../models/Hospital.js";
 import { upload } from "../middleware/upload.js";
 
 const patientRoutes = express.Router();
+const BASE_URL = process.env.BASE_URL || "http://localhost:4000";
 
 patientRoutes.get('/hospitals', authRequired, requireRole('patient'), async (req, res, next) => {
   try {
@@ -115,14 +116,18 @@ patientRoutes.get('/notes', authRequired, requireRole('patient'), async (req, re
       .populate('doctorId', 'name email')
       .sort({ createdAt: -1 });
 
-    // Map to frontend expected format
     const formattedNotes = notes.map(note => ({
       _id: note._id,
       title: note.title || 'Doctor Note',
       content: note.content,
       createdAt: note.createdAt,
       doctorId: note.doctorId,
-      attachments: note.prescriptionFile ? [{ filename: 'Prescription', url: note.prescriptionFile }] : []
+      attachments: note.prescriptionFile
+        ? [{
+            filename: 'Prescription',
+            url: `${BASE_URL}${note.prescriptionFile}`
+          }]
+        : []
     }));
 
     res.json(formattedNotes);

@@ -105,7 +105,7 @@ paymentRoutes.post("/webhook", express.raw({ type: "application/json" }), async 
       await sendEmail(
         patient.email,
         "Your Appointment Invoice",
-        `Hello ${patient.name},\n\nThank you for your payment of $${amount} for your appointment with Dr. ${doctor.name}.`,
+        `Hello ${patient.name},\n\nThank you for your payment of Rs.${amount} for your appointment with Dr. ${doctor.name}.`,
         [{ filename: path.basename(invoicePath), path: invoicePath }]
       );
 
@@ -177,7 +177,7 @@ paymentRoutes.post("/success", authRequired, requireRole("patient"), async (req,
     await sendEmail(
       patient.email,
       "Appointment Confirmation",
-      `Hello ${patient.name},\n\nThank you for your payment of $${amount} for your appointment with Dr. ${doctor.name}.\n\nYour appointment is confirmed for ${appointmentDateTime}.\n\nThe invoice is attached.`,
+      `Hello ${patient.name},\n\nThank you for your payment of Rs.${amount} for your appointment with Dr. ${doctor.name}.\n\nYour appointment is confirmed for ${appointmentDateTime}.\n\nThe invoice is attached.`,
       [{ filename: path.basename(invoice.filePath), path: invoice.filePath }]
     );
 

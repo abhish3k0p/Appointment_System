@@ -33,10 +33,10 @@ const __dirname = dirname(__filename);
 
 app.use(helmet());
 app.use(cors({
-  // origin: "http://localhost:3000", // your frontend
-  origin: "https://appointment-system-1-8qyb.onrender.com",
+  origin: "http://localhost:3000", // your frontend
+  //origin: "https://appointment-system-1-8qyb.onrender.com",
   credentials: true,
-  //methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 }));
 app.use(express.json());
 app.use(morgan('dev'));
@@ -44,15 +44,15 @@ app.use(rateLimit({ windowMs: 60 * 1000, max: 120 }));
 
 // Serve uploads correctly
 app.use("/uploads", (req, res, next) => {
-  // res.header("Access-Control-Allow-Origin", "http://localhost:3000");
-  res.header("Access-Control-Allow-Origin", "https://appointment-system-1-8qyb.onrender.com");
+  res.header("Access-Control-Allow-Origin", "http://localhost:3000");
+  //res.header("Access-Control-Allow-Origin", "https://appointment-system-1-8qyb.onrender.com");
   res.header("Access-Control-Allow-Credentials", "true");
   next();
 }, express.static(path.resolve(__dirname, "../uploads")));
 
 app.use("/patient/uploads", (req, res, next) => {
-  // res.header("Access-Control-Allow-Origin", "http://localhost:3000");
-  res.header("Access-Control-Allow-Origin", "https://appointment-system-1-8qyb.onrender.com");
+  res.header("Access-Control-Allow-Origin", "http://localhost:3000");
+  //res.header("Access-Control-Allow-Origin", "https://appointment-system-1-8qyb.onrender.com");
   res.header("Access-Control-Allow-Credentials", "true");
   next();
 }, express.static(path.resolve(__dirname, "../uploads")));
@@ -69,6 +69,7 @@ app.use('/api/patient', patientRoutes);
 // Error middleware
 app.use(notFound);
 app.use(errorHandler);
+
 
 mongoose.connect(env.MONGO_URI)
   .then(() => {

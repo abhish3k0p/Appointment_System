@@ -149,6 +149,7 @@ async function seed() {
       for (let d = 0; d < 7; d++) {
         const date = new Date(today);
         date.setDate(today.getDate() + d);
+        console.log("Creating availability for:", doctorIds[i], date); // ✅ HERE
 
         await Availability.create({
           doctorId: doctorIds[i],

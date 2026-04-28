@@ -1,17 +1,33 @@
+// /** @type {import('next').NextConfig} */
+// const nextConfig = {
+//   outputFileTracingRoot: __dirname,
+//   async rewrites() {
+//     return [
+//       {
+//         source: '/uploads/:path*',
+//         destination: 'http://localhost:4000/uploads/:path*',
+//       },
+//       {
+//         source: '/patient/uploads/:path*',
+//         destination: 'http://localhost:4000/patient/uploads/:path*',
+//       },
+//     ];
+//   },
+// };
+
+// module.exports = nextConfig;
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  outputFileTracingRoot: __dirname,
-  async rewrites() {
-    return [
+  images: {
+    remotePatterns: [
       {
-        source: '/uploads/:path*',
-        destination: 'http://localhost:4000/uploads/:path*',
+        protocol: "http",
+        hostname: "localhost",
+        port: "4000",
+        pathname: "/uploads/**",
       },
-      {
-        source: '/patient/uploads/:path*',
-        destination: 'http://localhost:4000/patient/uploads/:path*',
-      },
-    ];
+    ],
   },
 };
 

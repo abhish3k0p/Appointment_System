@@ -4,6 +4,7 @@ import { authRequired, requireRole } from "../middleware/auth.js";
 import Appointment from "../models/Appointment.js";
 import DoctorProfile from "../models/DoctorProfile.js";
 import User from "../models/User.js";
+import Availability from "../models/Availability.js";
 import { sendEmail } from "../utils/email.js";
 import { sendSMS } from "../utils/sms.js";
 
@@ -127,6 +128,19 @@ appointmentRoutes.post("/book", authRequired, requireRole("patient"), async (req
       reason: reason || "",
       payment: { status: "unpaid" },
     });
+
+    // Mark slot as booked in Availability model
+    const availability = await Availability.findOne({
+      doctorId,
+      date: { $gte: new Date(dayStr + "T00:00:00.000Z"), $lte: new Date(dayStr + "T23:59:59.999Z") }
+    });
+    if (availability) {
+      const slot = availability.slots.find(s => s.start.getTime() === start.getTime() && s.end.getTime() === end.getTime());
+      if (slot) {
+        slot.booked = true;
+        await availability.save();
+      }
+    }
 
     res.status(201).json(appointment);
   } catch (err) {
